@@ -106,3 +106,24 @@ def test_instances_aleatoires_faisables() -> None:
         assert is_feasible(jobs, yds(jobs)), jobs
 
     assert testees > 50
+
+
+def test_tache_de_travail_nul_isolee() -> None:
+    """Une tâche (r = d, w = 0) peut se retrouver seule : il ne reste qu'une date.
+
+    Elle est faisable (seul r = d avec w > 0 est infaisable) et ne demande aucun travail :
+    l'ordonnancement doit être vide, sans plantage.
+    """
+    from fractions import Fraction
+
+    cas = [
+        [Job(0, 0, 4, 1), Job(1, 5, 5, 0)],
+        [Job(0, 3, 3, 0)],
+        [Job(0, 0, 4, 1), Job(1, 2, 2, 0), Job(2, 5, 5, 0)],
+    ]
+    attendus = [Fraction(1, 4), Fraction(0), Fraction(1, 4)]
+
+    for jobs, attendu in zip(cas, attendus):
+        segments = yds(jobs)
+        assert energy(segments) == attendu, jobs
+        assert is_feasible(jobs, segments), jobs

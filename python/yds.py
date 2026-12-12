@@ -90,7 +90,9 @@ def critical_interval(jobs: list[Job]) -> tuple[Fraction, Fraction]:
     critiques. En cas d'égalité, on garde le premier trouvé (le plus à gauche).
     """
     points = sorted({job.release for job in jobs} | {job.deadline for job in jobs})
-    best = (points[0], points[1])
+    # Intervalle dégénéré par défaut : il couvre le cas où il ne reste qu'une seule date
+    # (toutes les tâches restantes ont r = d et w = 0, il n'y a alors plus rien à faire).
+    best = (points[0], points[0])
     best_density = Fraction(-1)
 
     for i, a in enumerate(points):
@@ -177,8 +179,31 @@ def _compress(job: Job, a: Fraction, b: Fraction) -> Job:
     return Job(job.id, move(job.release), move(job.deadline), job.work)
 
 
+def check_instance(jobs: list[Job]) -> None:
+    """Lève une ValueError si l'instance n'a **aucun** ordonnancement faisable possible.
+
+    La vitesse n'étant pas bornée (décision D6 de `docs/spec.md`), une tâche peut toujours
+    être exécutée dans sa fenêtre, même très vite : une densité supérieure à 1 est donc
+    parfaitement légale. Le seul cas réellement impossible est une tâche qui devrait fournir
+    du travail dans une fenêtre de longueur nulle, c'est-à-dire r = d avec w > 0.
+
+    Une tâche avec r = d et w = 0 reste acceptée : elle ne demande aucun travail.
+    """
+    for job in jobs:
+        if job.release == job.deadline and job.work > 0:
+            raise ValueError(
+                f"instance infaisable : la tâche {job.id} a une fenêtre de longueur nulle "
+                f"[{job.release} ; {job.deadline}] et demande {job.work} de travail"
+            )
+
+
 def yds(jobs: list[Job]) -> list[Segment]:
-    """Ordonnancement optimal au sens YDS."""
+    """Ordonnancement optimal au sens YDS.
+
+    Lève une ValueError si l'instance est infaisable : mieux vaut un refus explicite qu'un
+    ordonnancement incomplet rendu sans avertissement.
+    """
+    check_instance(jobs)
     if not jobs:
         return []
 
@@ -256,7 +281,10 @@ def is_feasible(jobs: list[Job], segments: list[Segment]) -> bool:
     for seg in ordered:
         if seg.job is None:
             continue
-        job = by_id[seg.job]
+        job = by_id.get(seg.job)
+        if job is None:
+            # Segment attribué à une tâche qui n'existe pas : l'ordonnancement est faux.
+            return False
         if seg.start < job.release or seg.end > job.deadline:
             return False
 

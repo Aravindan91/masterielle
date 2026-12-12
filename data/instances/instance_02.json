@@ -1,0 +1,35 @@
+{
+  "name": "instance_02",
+  "jobs": [
+    {
+      "id": 0,
+      "release": "4",
+      "deadline": "7",
+      "work": "2"
+    },
+    {
+      "id": 1,
+      "release": "6",
+      "deadline": "11",
+      "work": "5"
+    },
+    {
+      "id": 2,
+      "release": "1",
+      "deadline": "4",
+      "work": "0"
+    },
+    {
+      "id": 3,
+      "release": "8",
+      "deadline": "13",
+      "work": "2"
+    },
+    {
+      "id": 4,
+      "release": "4",
+      "deadline": "8",
+      "work": "1"
+    }
+  ]
+}

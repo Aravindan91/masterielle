@@ -1,0 +1,41 @@
+{
+  "instance": "instance_00",
+  "energy": "56/5",
+  "segments": [
+    {
+      "start": "1",
+      "end": "3",
+      "speed": "2",
+      "job": 1
+    },
+    {
+      "start": "5",
+      "end": "10",
+      "speed": "4/5",
+      "job": 0
+    }
+  ],
+  "certificate": {
+    "sum": "56/5",
+    "parts": [
+      {
+        "intervals": [
+          {
+            "start": "1",
+            "end": "3"
+          }
+        ],
+        "load": "4"
+      },
+      {
+        "intervals": [
+          {
+            "start": "5",
+            "end": "10"
+          }
+        ],
+        "load": "4"
+      }
+    ]
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "instance": "instance_02",
+  "energy": "78/7",
+  "segments": [
+    {
+      "start": "4",
+      "end": "23/4",
+      "speed": "8/7",
+      "job": 0
+    },
+    {
+      "start": "23/4",
+      "end": "53/8",
+      "speed": "8/7",
+      "job": 4
+    },
+    {
+      "start": "53/8",
+      "end": "11",
+      "speed": "8/7",
+      "job": 1
+    },
+    {
+      "start": "11",
+      "end": "13",
+      "speed": "1",
+      "job": 3
+    }
+  ],
+  "certificate": {
+    "sum": "100/9",
+    "parts": [
+      {
+        "intervals": [
+          {
+            "start": "4",
+            "end": "13"
+          }
+        ],
+        "load": "10"
+      }
+    ]
+  }
+}

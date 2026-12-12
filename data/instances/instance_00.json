@@ -1,0 +1,17 @@
+{
+  "name": "instance_00",
+  "jobs": [
+    {
+      "id": 0,
+      "release": "5",
+      "deadline": "10",
+      "work": "4"
+    },
+    {
+      "id": 1,
+      "release": "1",
+      "deadline": "3",
+      "work": "4"
+    }
+  ]
+}

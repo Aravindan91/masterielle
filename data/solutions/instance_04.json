@@ -1,0 +1,65 @@
+{
+  "instance": "instance_04",
+  "energy": "1191/28",
+  "segments": [
+    {
+      "start": "0",
+      "end": "2",
+      "speed": "1/4",
+      "job": 3
+    },
+    {
+      "start": "2",
+      "end": "3",
+      "speed": "5",
+      "job": 4
+    },
+    {
+      "start": "3",
+      "end": "5",
+      "speed": "1/4",
+      "job": 3
+    },
+    {
+      "start": "6",
+      "end": "80/11",
+      "speed": "11/7",
+      "job": 0
+    },
+    {
+      "start": "80/11",
+      "end": "101/11",
+      "speed": "11/7",
+      "job": 1
+    },
+    {
+      "start": "101/11",
+      "end": "13",
+      "speed": "11/7",
+      "job": 2
+    }
+  ],
+  "certificate": {
+    "sum": "296/7",
+    "parts": [
+      {
+        "intervals": [
+          {
+            "start": "2",
+            "end": "3"
+          }
+        ],
+        "load": "5"
+      },
+      {
+        "intervals": [
+          {
+            "start": "6",
+            "end": "13"
+          }
+        ],
+        "load": "11"
+      }
+    ]
+  }
+}
