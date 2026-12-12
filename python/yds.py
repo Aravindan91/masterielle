@@ -1,12 +1,11 @@
 """Algorithme YDS (Yao-Demers-Shenker, FOCS 1995).
 
-Squelette à compléter à l'étape E2 du plan (voir ../plan.md).
-
 Rappel du problème
 ------------------
 Une instance est une liste de tâches ``(release, deadline, work)``. Le processeur tourne à une
 vitesse ``s(t) >= 0`` réglable, exécute une seule tâche à la fois, et les tâches sont
-préemptives. La puissance vaut ``s**2``, donc l'énergie est ``∫ s(t)² dt``.
+préemptives (interruptibles et reprenables). La puissance vaut ``s**2``, donc l'énergie est
+``∫ s(t)² dt``.
 
 À vitesse constante ``s``, exécuter ``w`` unités de travail coûte ``w / s`` de temps et
 ``w * s`` d'énergie : **énergie = travail × vitesse**.
@@ -20,11 +19,15 @@ YDS en 5 étapes
 4. Sur ``I*`` : vitesse constante = densité de ``I*``, tâches ordonnées par date limite
    croissante (EDF).
 5. Retirer ces tâches, recommencer sur le temps restant.
+
+Tous les temps et toutes les vitesses sont des fractions exactes (``Fraction``), pour éviter
+les erreurs d'arrondi et rester cohérent avec les rationnels ``ℚ`` utilisés en Lean.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from fractions import Fraction
 
 
 @dataclass(frozen=True)
@@ -32,9 +35,9 @@ class Job:
     """Une tâche : disponibilité, date limite, quantité de travail."""
 
     id: int
-    release: int
-    deadline: int
-    work: int
+    release: Fraction
+    deadline: Fraction
+    work: Fraction
 
     def __post_init__(self) -> None:
         if self.release > self.deadline:
@@ -47,78 +50,239 @@ class Job:
 class Segment:
     """Un morceau d'ordonnancement : [start, end) à vitesse constante."""
 
-    start: int
-    end: int
-    speed: float
+    start: Fraction
+    end: Fraction
+    speed: Fraction
     job: int | None
 
     @property
-    def energy(self) -> float:
+    def energy(self) -> Fraction:
         return (self.end - self.start) * self.speed**2
 
 
-def total_work(jobs: list[Job]) -> float:
+def total_work(jobs: list[Job]) -> Fraction:
     """Travail total d'une liste de tâches."""
-    return sum(job.work for job in jobs)
+    return sum((job.work for job in jobs), Fraction(0))
 
 
-def contained(jobs: list[Job], a: float, b: float) -> list[Job]:
+def contained(jobs: list[Job], a: Fraction, b: Fraction) -> list[Job]:
     """Tâches entièrement contenues dans l'intervalle [a, b]."""
     return [job for job in jobs if a <= job.release and job.deadline <= b]
 
 
-def load(jobs: list[Job], a: float, b: float) -> float:
+def load(jobs: list[Job], a: Fraction, b: Fraction) -> Fraction:
     """Charge de [a, b] : travail des tâches entièrement contenues dans [a, b]."""
     return total_work(contained(jobs, a, b))
 
 
-def density(jobs: list[Job], a: float, b: float) -> float:
+def density(jobs: list[Job], a: Fraction, b: Fraction) -> Fraction:
     """Densité de [a, b] : charge / longueur. Vaut 0 pour un intervalle vide."""
+    a, b = Fraction(a), Fraction(b)
     if b <= a:
-        return 0.0
+        return Fraction(0)
     return load(jobs, a, b) / (b - a)
 
 
-def critical_interval(jobs: list[Job]) -> tuple[float, float]:
+def critical_interval(jobs: list[Job]) -> tuple[Fraction, Fraction]:
     """Intervalle [a, b] de densité maximale.
 
-    TODO (E2) : ne parcourir que les intervalles dont les bornes sont des dates remarquables,
-    et renvoyer aussi la densité. En cas d'égalité, prendre l'intervalle le plus à gauche.
+    Seuls les intervalles dont les deux bornes sont des dates remarquables peuvent être
+    critiques. En cas d'égalité, on garde le premier trouvé (le plus à gauche).
     """
-    raise NotImplementedError("E2 : à implémenter")
+    points = sorted({job.release for job in jobs} | {job.deadline for job in jobs})
+    best = (points[0], points[1])
+    best_density = Fraction(-1)
+
+    for i, a in enumerate(points):
+        for b in points[i + 1 :]:
+            current = density(jobs, a, b)
+            if current > best_density:
+                best_density = current
+                best = (a, b)
+
+    return best
+
+
+class TimeAxis:
+    """Correspondance entre l'axe de temps courant (où tourne YDS) et l'axe d'origine.
+
+    Après avoir traité un intervalle critique, YDS retire ce morceau de temps et recolle
+    les deux bouts. On garde donc la liste des morceaux d'origine encore libres, dans
+    l'ordre, pour replacer les segments calculés sur le vrai axe du temps.
+    """
+
+    def __init__(self, start: Fraction, end: Fraction) -> None:
+        # L'axe courant commence toujours au premier instant de l'instance.
+        self.origin = Fraction(start)
+        self.pieces = [(Fraction(start), Fraction(end))]
+
+    def map_range(self, a: Fraction, b: Fraction) -> list[tuple[Fraction, Fraction]]:
+        """Traduit [a, b] (axe courant) en morceaux de l'axe d'origine.
+
+        Un même morceau d'ordonnancement peut traverser un point de recollage : il faut
+        alors le couper en deux, pour ne pas englober un intervalle de temps déjà traité.
+        """
+        a, b = Fraction(a), Fraction(b)
+        result = []
+        position = self.origin
+
+        for start, end in self.pieces:
+            piece_start = position
+            piece_end = position + (end - start)
+            position = piece_end
+
+            left = max(a, piece_start)
+            right = min(b, piece_end)
+            if left < right:
+                result.append((start + (left - piece_start), start + (right - piece_start)))
+
+        return result
+
+    def remove(self, a: Fraction, b: Fraction) -> None:
+        """Retire [a, b] (coordonnées courantes) de l'axe."""
+        kept = []
+        position = self.origin
+
+        for start, end in self.pieces:
+            piece_start = position
+            piece_end = position + (end - start)
+            position = piece_end
+
+            if piece_end <= a or piece_start >= b:
+                kept.append((start, end))
+                continue
+
+            # On découpe le morceau en gardant ce qui est à gauche puis à droite de [a, b].
+            if piece_start < a:
+                left_end = min(a, piece_end)
+                kept.append((start, start + (left_end - piece_start)))
+            if piece_end > b:
+                right_start = max(b, piece_start)
+                kept.append((start + (right_start - piece_start), end))
+
+        self.pieces = kept
+
+
+def _compress(job: Job, a: Fraction, b: Fraction) -> Job:
+    """Décale les dates d'une tâche quand l'intervalle [a, b] a été retiré."""
+    shift = b - a
+
+    def move(t: Fraction) -> Fraction:
+        if t <= a:
+            return t
+        if t <= b:
+            return a
+        return t - shift
+
+    return Job(job.id, move(job.release), move(job.deadline), job.work)
 
 
 def yds(jobs: list[Job]) -> list[Segment]:
-    """Ordonnancement optimal au sens YDS.
+    """Ordonnancement optimal au sens YDS."""
+    if not jobs:
+        return []
 
-    TODO (E2) :
-      - boucle : tant qu'il reste des tâches non ordonnancées,
-      - trouver l'intervalle critique,
-      - répartir les tâches de cet intervalle en EDF à vitesse = densité,
-      - marquer ces tâches comme faites.
-    """
-    raise NotImplementedError("E2 : à implémenter")
+    remaining = list(jobs)
+    segments: list[Segment] = []
+    axis = TimeAxis(min(j.release for j in jobs), max(j.deadline for j in jobs))
+
+    while remaining:
+        a, b = critical_interval(remaining)
+        group = contained(remaining, a, b)
+        if not group:
+            # Il ne reste que des tâches de travail nul : plus rien à ordonnancer.
+            break
+
+        # Sur l'intervalle critique, tout tourne à vitesse constante = sa densité.
+        # Les tâches du groupe passent en EDF : la plus urgente d'abord, et on coupe dès
+        # qu'une tâche encore plus urgente devient disponible.
+        speed = density(remaining, a, b)
+        work_left = {job.id: job.work for job in group}
+        cursor = a
+
+        while cursor < b:
+            pending = [job for job in group if work_left[job.id] > 0]
+            if not pending:
+                break
+
+            ready = [job for job in pending if job.release <= cursor]
+            if not ready:
+                cursor = min(job.release for job in pending)
+                continue
+
+            urgent = min(ready, key=lambda job: (job.deadline, job.release))
+            finish = cursor + work_left[urgent.id] / speed
+            # On ne coupe que si une tâche *plus urgente* arrive entre-temps.
+            arrivals = [
+                job.release
+                for job in pending
+                if job.release > cursor and job.deadline < urgent.deadline
+            ]
+            stop = min([finish, b] + arrivals)
+
+            for start, end in axis.map_range(cursor, stop):
+                segments.append(Segment(start, end, speed, urgent.id))
+
+            work_left[urgent.id] -= (stop - cursor) * speed
+            cursor = stop
+
+        # On retire le groupe traité puis on compresse le temps.
+        done = {job.id for job in group}
+        remaining = [_compress(job, a, b) for job in remaining if job.id not in done]
+        axis.remove(a, b)
+
+    return segments
 
 
-def energy(segments: list[Segment]) -> float:
+def energy(segments: list[Segment]) -> Fraction:
     """Énergie totale d'un ordonnancement."""
-    return sum(seg.energy for seg in segments)
+    return sum((seg.energy for seg in segments), Fraction(0))
 
 
 def is_feasible(jobs: list[Job], segments: list[Segment]) -> bool:
-    """Vérifie que chaque tâche est exécutée, dans sa fenêtre, et sans chevauchement.
+    """Vérifie un ordonnancement : tout est exécuté, dans les fenêtres, sans chevauchement."""
+    by_id = {job.id: job for job in jobs}
+    ordered = sorted(segments, key=lambda s: s.start)
 
-    TODO (E2) : contrôle à écrire avant même l'algorithme, c'est le test de référence.
-    """
-    raise NotImplementedError("E2 : à implémenter")
+    # 1. Segments bien formés et qui ne se chevauchent pas.
+    for seg in ordered:
+        if seg.speed < 0 or seg.end < seg.start:
+            return False
+    for previous, current in zip(ordered, ordered[1:]):
+        if current.start < previous.end:
+            return False
+
+    # 2. Chaque segment d'une tâche tombe dans sa fenêtre [release, deadline].
+    for seg in ordered:
+        if seg.job is None:
+            continue
+        job = by_id[seg.job]
+        if seg.start < job.release or seg.end > job.deadline:
+            return False
+
+    # 3. Chaque tâche reçoit exactement le travail demandé.
+    for job in jobs:
+        done = sum(
+            ((seg.end - seg.start) * seg.speed for seg in ordered if seg.job == job.id),
+            Fraction(0),
+        )
+        if done != job.work:
+            return False
+
+    return True
 
 
 if __name__ == "__main__":
-    # Exemple jouet de la spec (docs/spec.md).
+    # Exemple jouet : deux tâches, résultat attendu énergie = 25/6.
     exemple = [
         Job(id=0, release=0, deadline=4, work=2),
         Job(id=1, release=2, deadline=6, work=3),
     ]
-    print("charge [0,6] =", load(exemple, 0, 6))
-    print("densité [0,6] =", density(exemple, 0, 6))
-    print("total travail =", total_work(exemple))
+
+    resultat = yds(exemple)
+    for seg in resultat:
+        print(f"[{seg.start} ; {seg.end}]  vitesse {seg.speed}  tâche {seg.job}")
+
+    total = energy(resultat)
+    print(f"énergie = {total}  ≈ {float(total):.4f}")
+    print(f"faisable : {is_feasible(exemple, resultat)}")
