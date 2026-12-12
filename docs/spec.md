@@ -32,7 +32,7 @@ Utile pour les vérifications à la main. En pratique on calcule plutôt
 | **D3** | **Préemption totale** : on peut couper une tâche n'importe quand. | Modèle de l'article [1] ; c'est ce qui rend l'EDF toujours réalisable. |
 | **D4** | **Offline** : toutes les tâches sont connues à l'avance. | Modèle de l'article [1] ; l'online est hors sujet. |
 | **D5** | `α = 2` : puissance `= vitesse²`. | Imposé par le sujet ; justifié physiquement (`E/cycle ∝ V²`, et `V` baisse avec la fréquence → énergie ∝ vitesse², cf. `docs/articles/`). |
-| **D6** | **Pas de vitesse maximale** imposée. | Modèle de l'article. Conséquence : la faisabilité d'une instance dépend uniquement des densités (voir §3). |
+| **D6** | **Pas de vitesse maximale** imposée. | Modèle de l'article. Conséquence : une densité supérieure à 1 est **légale**, la tâche tourne simplement plus vite que 1. La faisabilité ne dépend donc pas des densités (voir §3). |
 | **D7** | Un identifiant de tâche est **unique** dans une instance. | Nécessaire pour identifier les segments. |
 
 ---
@@ -66,10 +66,19 @@ celle de **tout** ordonnancement faisable de la même instance.
 - **intervalle critique** = intervalle de densité maximale, parmi ceux dont les bornes sont des
   dates remarquables (`r_j` ou `d_j`).
 
-**Faisabilité d'une instance** : une instance est faisable si aucune fenêtre ne demande plus de
-travail que sa durée, c'est-à-dire `densité(a, b) ≤ 1` pour tous `a < b`. Sinon, aucun
-ordonnancement ne peut respecter les deadlines (il n'y a pas de vitesse maximale : une tâche
-seule peut toujours tourner aussi vite qu'il faut).
+**Faisabilité d'une instance** : puisque le modèle n'impose **aucune vitesse maximale** (D6), une
+instance est faisable dès que chaque tâche peut être placée dans sa fenêtre, c'est-à-dire :
+
+    r_j < d_j   ou   w_j = 0
+
+Une densité supérieure à 1 est donc **légale** : la tâche tourne simplement plus vite que 1
+(par exemple la tâche `[0, 4]` de travail 5 tourne à la vitesse 5/4, énergie 25/4). Le seul cas
+réellement impossible est `r_j = d_j` avec `w_j > 0` : il faudrait une vitesse infinie dans une
+fenêtre de longueur nulle.
+
+> ⚠️ **Piège à ne pas confondre.** La condition `charge(a, b) ≤ b − a` n'est **pas** la
+> faisabilité : c'est la condition pour que tout tienne **à vitesse ≤ 1**. Elle sert
+> exclusivement aux tests de type « densité ≤ 1 », pas à définir le modèle.
 
 ---
 
@@ -146,6 +155,57 @@ Conséquence : si `U_1, …, U_k` sont **disjoints**, alors pour tout ordonnance
 **Théorème de soundness** (E7) : si `check(instance, solution) = true`, alors la solution est
 **optimale**. On ne prouve donc pas le code Python : on prouve le vérificateur.
 
+> ### ⚠️ Ce critère est suffisant, mais **pas complet**
+>
+> Il certifie l'optimalité quand il s'applique, mais il ne s'applique pas toujours. Contre-exemple
+> (vérifié, voir `python/tests/test_optimalite.py`) :
+>
+> ```
+> A = [2, 6] travail 1 ;  B = [4, 5] travail 1 ;  C = [1, 4] travail 1
+> ```
+>
+> La meilleure borne est `9/5` (intervalle `[1, 6]` : `3² / 5`). Mais `B` occupe à lui seul
+> `[4, 5]` à la vitesse 1, donc la vitesse constante `3/5` partout est impossible : `9/5` n'est
+> jamais atteignable. L'optimum réel est **2**, et c'est bien ce que donne YDS.
+>
+> Sur des instances aléatoires, ce critère certifie environ **78 %** des cas (2148/2743 sur le
+> dernier jeu de test ; 22/40 sur le petit jeu de `run_bench.py`).
+>
+> **Il existe un certificat plus fort**, utilisé par `python/bruteforce.py`. Soit un profil de
+> vitesse `s` réalisable, moyenné sur chaque petit pas de la grille. Par **Jensen**, pas par pas :
+>
+> ```
+> Σ_k s̄_k² · dt_k  ≤  ∫ s²          et     Σ_{pas ⊂ [a,b]} s̄_k · dt_k = travail fourni dans [a,b]
+> ```
+>
+> Le profil moyenné est donc encore réalisable, et moins cher. Minimiser sur ces profils
+> « constants par pas » sous les seules contraintes `travail fourni dans [a,b] ≥ charge(a,b)`
+> donne donc un **minorant** de l'optimum, plus serré que la borne ci-dessus parce qu'il n'impose
+> pas aux intervalles d'être disjoints.
+>
+> **Lien entre les deux bornes (à mettre dans le rapport).** Pour un seul intervalle, la fonction
+> duale vaut `L(λ) = λ·charge − longueur·λ²/4`, maximisée en `λ* = 2·charge/longueur = 2·densité`,
+> et donne `charge²/longueur` : c'est **exactement** la borne de la famille. La borne famille est
+> donc le **dual restreint aux supports disjoints** (les intervalles disjoints ne partagent aucun
+> pas, donc les termes quadratiques se séparent). L'écart de 78 % à 100 % est le prix de cette
+> restriction — et c'est pour ça que la famille reste le bon certificat pour Lean : elle se vérifie
+> par de simples sommes, sans multiplicateurs.
+>
+> **Piège :** prendre la valeur renvoyée par un solveur ne prouve rien — un point faisable mais
+> non optimal est *au-dessus* de l'optimum. `bruteforce.lower_bound` calcule donc la **fonction
+> duale** `L(λ)` : par dualité faible, `L(λ) ≤ optimum` pour **tout** `λ ≥ 0`. Une optimisation
+> partielle donne un minorant plus faible, jamais un minorant faux.
+>
+> Sur les 2743 instances du dernier test, ce minorant égale l'énergie de YDS (à 1e-12 près, en
+> flottants) : l'optimalité y est établie numériquement, en plus des 78 % prouvés exactement par
+> la famille d'intervalles.
+>
+> **Conséquence pratique :** dans le vérificateur Lean, la famille d'intervalles disjoints est un
+> **chemin rapide** (elle se vérifie par de simples sommes, sans solveur). Si elle ne s'applique
+> pas, il faut soit le certificat QP de `bruteforce.py` (plus lourd : conditions KKT à vérifier),
+> soit le théorème d'optimalité de YDS (E6). Le certificat évite de prouver le *code Python*, pas
+> de prouver l'*algorithme*.
+
 > Pourquoi ça marche pour YDS : YDS construit justement une suite d'intervalles critiques
 > disjoints, et son énergie vaut `Σ densité² × longueur`, c'est-à-dire exactement la borne. Sa
 > sortie est donc certifiable. C'est ce que la preuve d'optimalité (E6) doit établir.
@@ -173,6 +233,9 @@ Conséquence : si `U_1, …, U_k` sont **disjoints**, alors pour tout ordonnance
 - [ ] **Égalité de densité** : quel intervalle critique prendre en cas d'égalité ? (Python garde
       le premier trouvé, le plus à gauche.) L'optimalité doit tenir quel que soit le choix.
 - [ ] **Instance infaisable** : que doit faire le programme — refuser, ou renvoyer une erreur ?
+  *Choix provisoire, à confirmer avec le prof* : `yds()` **lève une `ValueError`** (voir
+  `check_instance` dans `python/yds.py`). Un refus explicite vaut mieux qu'un ordonnancement
+  incomplet rendu sans avertissement.
 - [ ] **Travail nul** (`w = 0`) : tâche ignorée ou segment de longueur nulle ?
 - [ ] **Nagini** : obligatoire ou bonus ?
 - [ ] **Certificat produit par qui** : Python l'exporte, ou Lean le recalcule ?
