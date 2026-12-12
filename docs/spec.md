@@ -1,73 +1,178 @@
 # Spec commune (E1)
 
-> **À remplir à l'étape E1.** Ce fichier est la seule référence commune entre le Python et le
-> Lean : si les deux ne sont pas d'accord avec ce document, c'est le document qui a raison.
+> **Statut : rédigée, à valider à trois.** Ce document est la seule référence commune entre
+> `python/` et `lean/`. Si le code et ce document divergent, c'est le code qui a tort — ou le
+> document qu'il faut mettre à jour **explicitement**, en le disant aux autres.
 
-## 1. Définitions
+---
 
-| Objet | Définition |
-|---|---|
-| Tâche `i` | `(r_i, d_i, w_i)` avec `r_i ≤ d_i` et `w_i ≥ 0` |
-| Instance | liste finie de tâches |
-| Temps | **discret** : tous les `r_i`, `d_i` sont des entiers (ou des rationnels sur une grille fixe) — décision à valider ici |
-| Vitesse | `s(t) ≥ 0`, une seule tâche à la fois |
-| Préemption | autorisée : une tâche peut être coupée et reprise |
-| Faisable | chaque tâche `i` reçoit `w_i` unités de travail, uniquement dans `[r_i, d_i]` |
-| Énergie | `∫ s(t)² dt`, soit `travail × vitesse` par morceau à vitesse constante |
+## 1. Le problème
 
-## 2. Format JSON
+Un processeur unique, à vitesse réglable `s(t) ≥ 0`, exécute des tâches **préemptives**
+(interruptibles et reprenables). La puissance consommée vaut `s(t)²`, donc l'énergie consommée
+sur une durée `T` est `∫₀ᵀ s(t)² dt`. Il faut exécuter toutes les tâches dans leurs fenêtres
+`[r, d]` en dépensant le **minimum** d'énergie.
 
-### Instance (`data/instances/*.json`)
+**Conséquence utile** : exécuter `w` unités de travail à vitesse constante `s` prend `w/s` de
+temps et coûte `(w/s) · s² = w · s`. Donc, sur un segment à vitesse constante :
+
+> **énergie du segment = travail exécuté × vitesse**
+
+Utile pour les vérifications à la main. En pratique on calcule plutôt
+`énergie = longueur × vitesse²`.
+
+---
+
+## 2. Décisions de modélisation
+
+| # | Décision | Pourquoi |
+|---|---|---|
+| **D1** | Toutes les quantités sont des **rationnels exacts** (ℚ), jamais des flottants. | Pas d'erreur d'arrondi (25/6 et non 4,1666…), et ℚ est le type naturel côté Lean. `Fraction` en Python. |
+| **D2** | Le temps est **continu**, mais un ordonnancement est une **liste finie de segments** à bornes rationnelles. | L'énergie est alors une **somme finie** `Σ longueur × vitesse²` : plus besoin d'intégrales ni de théorie de la mesure dans Lean. C'est ça qui rend la formalisation faisable. |
+| **D3** | **Préemption totale** : on peut couper une tâche n'importe quand. | Modèle de l'article [1] ; c'est ce qui rend l'EDF toujours réalisable. |
+| **D4** | **Offline** : toutes les tâches sont connues à l'avance. | Modèle de l'article [1] ; l'online est hors sujet. |
+| **D5** | `α = 2` : puissance `= vitesse²`. | Imposé par le sujet ; justifié physiquement (`E/cycle ∝ V²`, et `V` baisse avec la fréquence → énergie ∝ vitesse², cf. `docs/articles/`). |
+| **D6** | **Pas de vitesse maximale** imposée. | Modèle de l'article. Conséquence : la faisabilité d'une instance dépend uniquement des densités (voir §3). |
+| **D7** | Un identifiant de tâche est **unique** dans une instance. | Nécessaire pour identifier les segments. |
+
+---
+
+## 3. Définitions formelles (le vocabulaire commun)
+
+**Tâche** : `job = (id, release r, deadline d, work w)` avec `r ≤ d` et `w ≥ 0`.
+
+**Instance** : liste finie de tâches. On note `T = [min r, max d]` l'horizon.
+
+**Segment** : `(start, end, speed, job)` — sur `[start, end)`, le processeur tourne à `speed`
+constant, en exécutant `job` (ou rien si `job = None`).
+
+**Ordonnancement** : liste finie de segments. Il est **faisable** si :
+
+- **F1** les segments ne se chevauchent pas (au plus un segment à un instant donné) ;
+- **F2** pour chaque segment de la tâche `j` : `r_j ≤ start` et `end ≤ d_j` ;
+- **F3** pour chaque tâche : la somme `Σ (end − start) × speed` sur ses segments vaut exactement `w_j` ;
+- **F4** toutes les vitesses sont `≥ 0` et `end ≥ start`.
+
+**Énergie** : `Σ (end − start) × speed²` sur tous les segments.
+
+**Optimal** : un ordonnancement faisable est optimal si son énergie est **inférieure ou égale** à
+celle de **tout** ordonnancement faisable de la même instance.
+
+**Charge / densité / intervalle critique** (pour `[a, b]` avec `a < b`) :
+
+- `charge(a, b)` = somme des `w_j` des tâches **entièrement contenues** dans `[a, b]`
+  (c'est-à-dire `a ≤ r_j` et `d_j ≤ b`) ;
+- `densité(a, b) = charge(a, b) / (b − a)` ;
+- **intervalle critique** = intervalle de densité maximale, parmi ceux dont les bornes sont des
+  dates remarquables (`r_j` ou `d_j`).
+
+**Faisabilité d'une instance** : une instance est faisable si aucune fenêtre ne demande plus de
+travail que sa durée, c'est-à-dire `densité(a, b) ≤ 1` pour tous `a < b`. Sinon, aucun
+ordonnancement ne peut respecter les deadlines (il n'y a pas de vitesse maximale : une tâche
+seule peut toujours tourner aussi vite qu'il faut).
+
+---
+
+## 4. Format JSON (Python → Lean)
+
+Tous les nombres sont des **chaînes** `"p/q"` (ou `"p"` si le dénominateur vaut 1) : JSON n'a pas
+de rationnels, et on refuse de perdre l'exactitude en passant par des flottants.
+
+### Instance — `data/instances/<nom>.json`
 
 ```json
 {
-  "name": "exemple_01",
-  "horizon": 10,
+  "name": "exemple_2_taches",
   "jobs": [
-    {"id": 0, "release": 0, "deadline": 4, "work": 2},
-    {"id": 1, "release": 2, "deadline": 6, "work": 3}
+    { "id": 0, "release": "0", "deadline": "4", "work": "2" },
+    { "id": 1, "release": "2", "deadline": "6", "work": "3" }
   ]
 }
 ```
 
-### Solution (`data/solutions/*.json`)
+### Solution — `data/solutions/<nom>.json`
 
 ```json
 {
-  "instance": "exemple_01",
-  "energy": 9,
+  "instance": "exemple_2_taches",
+  "energy": "25/6",
   "segments": [
-    {"start": 0, "end": 2, "speed": 1, "job": 0},
-    {"start": 2, "end": 6, "speed": 1, "job": 1}
+    { "start": "0",    "end": "12/5", "speed": "5/6", "job": 0 },
+    { "start": "12/5", "end": "6",    "speed": "5/6", "job": 1 }
   ],
   "certificate": {
-    "intervals": [
-      {"start": 0, "end": 6,
-       "load": 5, "density": 0.8333333333333334}
+    "sum": "25/6",
+    "parts": [
+      { "intervals": [ { "start": "0", "end": "6" } ], "load": "5" }
     ]
   }
 }
 ```
 
-- `segments` : liste de morceaux `[start, end)` à vitesse constante, avec la tâche exécutée
-  (`job: null` si processeur au repos).
-- `energy` : énergie totale annoncée, que le vérificateur Lean recalcule.
-- `certificate.intervals` : famille d'intervalles **disjoints** servant de borne inférieure.
+- `energy` : énergie annoncée, que Lean **recalcule** (on ne la croit pas).
+- `certificate.parts` : les parties du certificat d'optimalité (voir §5). Chaque partie est une
+  **réunion finie d'intervalles disjoints** avec sa `load` (travail des tâches contenues).
+  Dans le cas simple, une partie = un seul intervalle.
+- `certificate.sum` : la somme `Σ load² / longueur`, que Lean recalcule aussi.
 
-## 3. Critère d'optimalité vérifié par Lean
+---
 
-Pour une famille d'intervalles disjoints `I_1, …, I_k` :
+## 5. Critère d'optimalité (ce que le vérificateur contrôle)
+
+**Lemme de borne inférieure.** Pour toute partie `U` réunion finie d'intervalles, et tout
+ordonnancement faisable exécuté à vitesse `s` :
 
 ```
-énergie(ordonnancement)  ≥  Σ_j  charge(I_j)² / longueur(I_j)
+∫_U s²  ≥  (∫_U s)² / |U|  ≥  charge(U)² / |U|
 ```
 
-Si l'ordonnancement proposé est faisable **et** que son énergie est égale à cette somme, alors
-il est optimal. C'est ce que le vérificateur (`lean/Masterielle/Checker.lean`) doit contrôler, et
-ce que la preuve de soundness doit établir.
+- la première inégalité est **Cauchy–Schwarz** ;
+- la seconde vient de `∫_U s ≥ charge(U)` : les tâches entièrement contenues dans `U` doivent y
+  être exécutées en totalité, donc fournir au moins `charge(U)` de travail.
 
-## 4. Questions ouvertes à trancher
+Conséquence : si `U_1, …, U_k` sont **disjoints**, alors pour tout ordonnancement faisable :
 
-- [ ] Grille de temps : entiers ou rationnels ?
-- [ ] Que fait-on d'un processeur au repos dans un segment (`job: null`) ?
-- [ ] Le certificat doit-il être produit par Python ou reconstruit par Lean ?
+```
+énergie totale  ≥  Σ_k charge(U_k)² / |U_k|
+```
+
+**Condition vérifiée par le vérificateur Lean** (`Checker.lean`) :
+
+1. la solution est **faisable** (F1–F4) ;
+2. l'énergie annoncée = l'énergie recalculée ;
+3. les `U_k` du certificat sont **disjoints** ;
+4. l'énergie = `Σ_k charge(U_k)² / |U_k|` (recalculée par Lean).
+
+**Théorème de soundness** (E7) : si `check(instance, solution) = true`, alors la solution est
+**optimale**. On ne prouve donc pas le code Python : on prouve le vérificateur.
+
+> Pourquoi ça marche pour YDS : YDS construit justement une suite d'intervalles critiques
+> disjoints, et son énergie vaut `Σ densité² × longueur`, c'est-à-dire exactement la borne. Sa
+> sortie est donc certifiable. C'est ce que la preuve d'optimalité (E6) doit établir.
+
+---
+
+## 6. Correspondance Python ↔ Lean
+
+| Python (`python/yds.py`) | Lean (`lean/Masterielle/`) | Remarque |
+|---|---|---|
+| `Job` | `Job` | mêmes champs, en ℚ |
+| `Segment` | `Segment` | `start`, `end`, `speed`, `job` |
+| `energy` | `energy` | somme finie |
+| `is_feasible` | `Feasible` | prédicat (`Prop`), pas un booléen |
+| `load` / `density` | `load` / `density` | définitions identiques |
+| `critical_interval` | `criticalInterval` | Lean rend l'intervalle **et** la preuve qu'il est maximal |
+| `yds` | `yds` | même algorithme, en fonction calculable |
+| — | `Optimal` | nouveau : impossible à écrire en Python |
+| — | `check` + soundness | `Checker.lean` (E7) |
+
+---
+
+## 7. Points encore ouverts (à trancher avec le prof)
+
+- [ ] **Égalité de densité** : quel intervalle critique prendre en cas d'égalité ? (Python garde
+      le premier trouvé, le plus à gauche.) L'optimalité doit tenir quel que soit le choix.
+- [ ] **Instance infaisable** : que doit faire le programme — refuser, ou renvoyer une erreur ?
+- [ ] **Travail nul** (`w = 0`) : tâche ignorée ou segment de longueur nulle ?
+- [ ] **Nagini** : obligatoire ou bonus ?
+- [ ] **Certificat produit par qui** : Python l'exporte, ou Lean le recalcule ?

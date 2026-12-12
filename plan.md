@@ -69,12 +69,14 @@ recommence sur ce qui reste. Cette stratégie est **optimale**.
 
 ---
 
-### E1 — Spec commune (le contrat des 3)
-- Remplir `docs/spec.md` : définitions (tâche, ordonnancement, faisabilité, énergie).
-- **Décision : temps discret** (les dates tombent sur une grille de pas entiers/rationnels) —
-  sinon on tombe dans la théorie de la mesure, hors de portée.
+### E1 — Spec commune (le contrat des 3) → `docs/spec.md`
+- Écrire les définitions (tâche, ordonnancement, faisabilité, énergie) dans `docs/spec.md`.
+- **Décision : temps continu, mais ordonnancement = liste finie de segments à bornes
+  rationnelles.** L'énergie devient une somme finie : pas d'intégrale, pas de théorie de la
+  mesure dans Lean. (Remplace l'idée initiale de temps discret, abandonnée.)
 - Fixer le **format JSON** Python ↔ Lean (voir `docs/spec.md`).
-- Fixer le **critère d'optimalité** vérifiable : une famille d'intervalles critiques disjoints.
+- Fixer le **critère d'optimalité** vérifiable : une famille de parties disjointes, chacune
+  réunion finie d'intervalles critiques.
 
 **✅ Fini quand :** `docs/spec.md` est relu et validé par les 3, et il n'y a plus de question
 ouverte sur les définitions.

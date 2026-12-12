@@ -20,12 +20,13 @@ Dernière mise à jour : après E2 (première version de `yds()`).
 
 ---
 
-## E1 — Spec commune ⬜ EN COURS
+## E1 — Spec commune 🟡 ÉCRITE, À VALIDER À TROIS
 
-- [ ] Remplir `docs/spec.md` : définitions (tâche, ordonnancement, faisabilité, énergie)
-- [ ] Trancher : **temps discret** (dates entières) ou continu
-- [ ] Fixer le **format JSON** Python → Lean (et le tester sur un fichier)
-- [ ] Fixer le **critère d'optimalité** vérifié par Lean (familles d'intervalles disjoints)
+- [x] Remplir `docs/spec.md` : définitions (tâche, ordonnancement, faisabilité, énergie)
+- [x] Trancher le modèle de temps : **continu mais segments à bornes rationnelles** (l'idée
+      « temps discret » du plan est abandonnée — l'énergie est une somme finie, sans intégrale)
+- [x] Fixer le **format JSON** Python → Lean (nombres en chaînes `"p/q"`, pour rester exact)
+- [x] Fixer le **critère d'optimalité** vérifié par Lean (familles disjointes + borne inférieure)
 - [ ] Relire `docs/spec.md` à trois et valider
 
 ---
@@ -105,9 +106,10 @@ Dernière mise à jour : après E2 (première version de `yds()`).
 
 ## Les 3 prochaines actions, dans l'ordre
 
-- [ ] 1. Remplir `docs/spec.md` (E1) — 1 h, à faire à trois
-- [ ] 2. Écrire le brute-force et le comparer à YDS (fin de E2) — 1 h
-- [ ] 3. Installer Lean et écrire `Basic.lean` (E3) — la grosse étape
+- [x] 1. Écrire `docs/spec.md` (E1)
+- [ ] 2. Relire `docs/spec.md` à trois (+ trancher les 5 points ouverts du §7)
+- [ ] 3. Écrire le brute-force et le comparer à YDS (fin de E2)
+- [ ] 4. Installer Lean et écrire `Basic.lean` (E3) — la grosse étape
 
 ---
 
@@ -117,3 +119,4 @@ Dernière mise à jour : après E2 (première version de `yds()`).
 |---|---|---|
 | 16/11 | Socle du dépôt (E0), articles récupérés | — |
 | — | `yds()` en Python + 10 tests + validation sur 750 instances (E2) | brute-force pas encore fait |
+| — | `docs/spec.md` rédigée à partir du code (E1) | à relire à trois |
