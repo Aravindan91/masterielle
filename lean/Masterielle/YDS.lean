@@ -1,25 +1,16 @@
 import Masterielle.Basic
 
 /-!
-# L'algorithme YDS
+# L'algorithme YDS (étapes E3, E5, E6)
 
-À compléter aux étapes **E3** (fonction calculable) et **E5** (correction).
+À compléter après `Basic.lean` :
 
-Étapes de l'algorithme :
-
-1. points remarquables = dates `release` et `deadline`, triées ;
-2. charge d'un intervalle `[a, b]` = travail des tâches entièrement contenues dans `[a, b]` ;
-   densité = charge / (b - a) ;
-3. choisir l'intervalle `I*` de densité maximale ;
-4. sur `I*` : vitesse constante = densité(`I*`), tâches ordonnées par date limite croissante ;
-5. retirer ces tâches et recommencer sur le temps restant.
-
-Le résultat devra être un `Schedule` (voir `Basic.lean`) **calculable**, pas une simple
-relation, pour pouvoir être évalué avec `#eval` et comparé au Python.
-
-Théorèmes à énoncer puis prouver :
-
-* `yds_terminates` — la récursion s'arrête ;
-* `yds_feasible`   — l'ordonnancement produit respecte toutes les dates limites ;
-* `yds_optimal`    — son énergie est minimale parmi les ordonnancements faisables.
+1. **Étape E3** — définir `yds : Instance → Schedule` comme fonction calculable :
+   * dates remarquables (`release` et `deadline`, triées) ;
+   * `criticalInterval` (intervalle de densité maximale) ;
+   * EDF préemptif à vitesse constante sur l'intervalle critique ;
+   * compression du temps et replacage des segments sur l'axe d'origine.
+2. **Étape E5** — prouver la terminaison et la faisabilité (`Feasible inst (yds inst)`).
+3. **Étape E6** — prouver l'optimalité (`Optimal inst (yds inst)`), en s'appuyant sur
+   `Masterielle.LowerBound`.
 -/
